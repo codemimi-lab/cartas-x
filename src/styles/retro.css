@@ -1,0 +1,352 @@
+/* ============================================================
+   CARTAS X — estética retro "Game Boy"
+   Paleta oficial de la pantalla DMG (4 tonos de verde):
+   --negro   #0f380f  (pixels apagados / fondo)
+   --verde1  #306230  (sombras y marcos)
+   --verde2  #8bac0f  (color principal)
+   --verde3  #9bbc0f  (brillos / texto)
+   ============================================================ */
+
+:root {
+  --negro: #0f380f;
+  --verde1: #306230;
+  --verde2: #8bac0f;
+  --verde3: #9bbc0f;
+  --peligro: #ff5555;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  /* crisper: que nada se vea borroso, como en una consola */
+  image-rendering: pixelated;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--negro);
+  color: var(--verde3);
+  font-family: 'Press Start 2P', monospace;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px;
+  gap: 10px;
+  overflow-x: hidden;
+}
+
+/* Overlay de líneas de escaneo tipo tubo CRT */
+.crt {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.22) 0px,
+    rgba(0, 0, 0, 0.22) 2px,
+    transparent 2px,
+    transparent 4px
+  );
+}
+
+main {
+  width: 100%;
+  max-width: 720px;
+}
+
+footer {
+  font-size: 8px;
+  color: var(--verde1);
+  text-align: center;
+  padding: 8px;
+}
+
+/* ---------- pantallas ---------- */
+.pantalla {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.pantalla.activa {
+  display: flex;
+}
+
+.logo {
+  font-size: clamp(28px, 8vw, 52px);
+  color: var(--verde3);
+  text-shadow: 4px 4px 0 var(--verde1);
+  letter-spacing: 2px;
+}
+
+.logo .x {
+  color: var(--verde2);
+  text-shadow: 4px 4px 0 var(--peligro);
+}
+
+.subtitulo {
+  font-size: clamp(8px, 2.5vw, 12px);
+  color: var(--verde2);
+}
+
+.arte {
+  font-size: clamp(6px, 1.8vw, 10px);
+  line-height: 1.4;
+  color: var(--verde1);
+}
+
+.hint {
+  font-size: 8px;
+  color: var(--verde1);
+  max-width: 480px;
+  line-height: 1.8;
+}
+
+/* ---------- botones pixelados ---------- */
+.btn {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--negro);
+  background: var(--verde3);
+  border: 4px solid var(--verde2);
+  padding: 14px 22px;
+  cursor: pointer;
+  box-shadow: 6px 6px 0 var(--verde1);
+}
+
+.btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 var(--verde1);
+}
+
+.parpadeo {
+  animation: parpadeo 1s steps(2) infinite;
+}
+
+@keyframes parpadeo {
+  50% { opacity: 0.25; }
+}
+
+/* ---------- marcador ---------- */
+.marcador {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: 4px solid var(--verde1);
+  background: var(--verde1);
+  color: var(--verde3);
+  padding: 8px 12px;
+  font-size: 10px;
+}
+
+#estado-turno {
+  color: var(--verde3);
+  font-size: 10px;
+}
+
+.marcador .gano {
+  color: var(--verde2);
+  font-size: 12px;
+}
+
+/* ---------- zona de batalla ---------- */
+.zona-batalla {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 190px;
+  width: 100%;
+}
+
+#vs {
+  font-size: 16px;
+  color: var(--verde2);
+}
+
+.slot {
+  width: 150px;
+  min-height: 180px;
+  display: flex;
+}
+
+/* ---------- cartas ---------- */
+.carta {
+  width: 150px;
+  border: 4px solid var(--verde2);
+  background: var(--verde1);
+  box-shadow: 6px 6px 0 var(--negro);
+  padding: 8px;
+  text-align: left;
+  font-size: 8px;
+}
+
+.carta .nombre {
+  font-size: 10px;
+  color: var(--verde3);
+  margin-bottom: 2px;
+  word-break: break-word;
+}
+
+.carta .apodo {
+  color: var(--verde2);
+  margin-bottom: 6px;
+}
+
+.carta .aldea {
+  display: inline-block;
+  background: var(--verde2);
+  color: var(--negro);
+  padding: 2px 4px;
+  margin-bottom: 6px;
+  font-size: 7px;
+}
+
+.carta .fila {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  border-top: 2px solid var(--negro);
+}
+
+.carta .valor {
+  color: var(--verde3);
+}
+
+.carta.destacada .fila.en-juego {
+  background: var(--verde2);
+  color: var(--negro);
+}
+
+.carta.destacada .fila.en-juego .valor {
+  color: var(--negro);
+}
+
+/* carta boca abajo de la CPU */
+.tapa {
+  width: 150px;
+  min-height: 180px;
+  border: 4px solid var(--verde2);
+  background: repeating-linear-gradient(
+    45deg,
+    var(--verde1) 0 8px,
+    var(--negro) 8px 16px
+  );
+  box-shadow: 6px 6px 0 var(--negro);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: var(--verde3);
+}
+
+/* animación de choque */
+.sacudida {
+  animation: sacudida 0.3s steps(2) 3;
+}
+
+@keyframes sacudida {
+  50% { transform: translateX(6px); }
+}
+
+/* ---------- botones de atributo ---------- */
+.atributos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-atr {
+  font-family: inherit;
+  font-size: 9px;
+  padding: 10px 12px;
+  background: var(--negro);
+  color: var(--verde3);
+  border: 3px solid var(--verde2);
+  cursor: pointer;
+  box-shadow: 4px 4px 0 var(--verde1);
+}
+
+.btn-atr:hover:not(:disabled) {
+  background: var(--verde2);
+  color: var(--negro);
+}
+
+.btn-atr:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ---------- registro de mensajes ---------- */
+.log {
+  width: 100%;
+  min-height: 84px;
+  border: 4px solid var(--verde1);
+  padding: 10px;
+  text-align: left;
+  font-size: 9px;
+  line-height: 2;
+  color: var(--verde2);
+  background: var(--negro);
+}
+
+.log .tuyo { color: var(--verde3); }
+.log .cpu { color: var(--verde1); }
+.log .clave { color: var(--peligro); }
+
+/* ---------- mano ---------- */
+.mano {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.mini {
+  width: 100px;
+  border: 3px solid var(--verde1);
+  background: var(--negro);
+  padding: 6px;
+  font-size: 7px;
+  color: var(--verde1);
+  text-align: left;
+}
+
+.mini .m-nombre {
+  color: var(--verde2);
+  margin-bottom: 4px;
+}
+
+.mini.puntera {
+  border-color: var(--verde3);
+}
+
+.mini.puntera::before {
+  content: '▼';
+  display: block;
+  color: var(--verde3);
+  font-size: 8px;
+}
+
+/* ---------- final ---------- */
+#resultado {
+  font-size: clamp(18px, 6vw, 34px);
+  text-shadow: 4px 4px 0 var(--verde1);
+}
+
+#resultado.victoria { color: var(--verde3); }
+#resultado.derrota { color: var(--peligro); }
+
+@media (max-width: 480px) {
+  .zona-batalla { flex-wrap: wrap; min-height: 0; }
+  .carta, .tapa, .slot { width: 46vw; max-width: 160px; }
+}
