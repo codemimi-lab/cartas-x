@@ -1,0 +1,21 @@
+{
+  "name": "cartas-x",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Juego de cartas de Naruto estilo retro (choque de atributos). Hecho con Astro.",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "astro": "^7.4.13"
+  },
+  "overrides": {
+    "@astrojs/compiler-rs": "0.5.2"
+  }
+}
