@@ -1,0 +1,306 @@
+---
+import '../styles/retro.css';
+---
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cartas X — Duelo Naruto</title>
+  <meta name="description" content="Juego retro de cartas de Naruto: choque de atributos contra la CPU." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="crt"></div>
+
+  <main id="app">
+    <!-- PANTALLA DE INICIO -->
+    <section id="pantalla-inicio" class="pantalla activa">
+      <h1 class="logo">CARTAS<span class="x">X</span></h1>
+      <p class="subtitulo">DUELO DE LEYENDAS NARUTO</p>
+      <pre class="arte">
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+  █ ▄▄▄▄▄▄▄▄▄▄▄ █   6 CARTAS CADA UNO.
+  █ ▀▀▀▀▀▀▀▀▀▀▀ █   ELIGE UN ATRIBUTO.
+  █  ░░▄▄▄▄░░▄█   EL MÁS ALTO SE LO
+  █  ░░████░░▄█   LLEVA TODO.
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀</pre>
+      <button id="btn-iniciar" class="btn parpadeo">▶ PULSA START</button>
+      <p class="hint">ROBA LAS 12 CARTAS PARA GANAR.<br/>NO HAY EMPATES: LOS VALORES SON ÚNICOS.</p>
+    </section>
+
+    <!-- PANTALLA DE JUEGO -->
+    <section id="pantalla-juego" class="pantalla">
+      <header class="marcador">
+        <div>CPU:<span id="cartas-cpu">6</span></div>
+        <div id="estado-turno">TU TURNO</div>
+        <div>TÚ:<span id="cartas-tuyo">6</span></div>
+      </header>
+
+      <div class="zona-batalla">
+        <div id="slot-cpu" class="slot"></div>
+        <div id="vs">VS</div>
+        <div id="slot-jugador" class="slot"></div>
+      </div>
+
+      <div id="atributos" class="atributos"></div>
+
+      <div id="log" class="log" aria-live="polite"></div>
+
+      <div id="mano" class="mano"></div>
+    </section>
+
+    <!-- PANTALLA FINAL -->
+    <section id="pantalla-final" class="pantalla">
+      <h2 id="resultado"></h2>
+      <pre id="arte-final" class="arte"></pre>
+      <button id="btn-reinicio" class="btn">↻ REVANCHA</button>
+    </section>
+  </main>
+
+  <footer>CARTAS-X v0.1 · HECHO CON ASTRO · POR @codemimi</footer>
+
+  <script>
+    import { PERSONAJES, ATRIBUTOS, type Personaje, type Atributo } from '../data/personajes';
+
+    // ---------- estado del juego ----------
+    let mio: Personaje[] = [];       // cola del jugador (índice 0 = carta en juego)
+    let cpu: Personaje[] = [];       // cola de la CPU
+    let turno: 'jugador' | 'cpu' = 'jugador';
+    let atributoEnJuego: Atributo | null = null;
+    let bloqueado = false;           // true mientras hay animación en curso
+    let fin = false;
+    let mensajes: { texto: string; clase: string }[] = [];
+
+    // ---------- utilidades DOM ----------
+    const $ = (id: string) => document.getElementById(id) as HTMLElement;
+    const pantallaInicio = $('pantalla-inicio');
+    const pantallaJuego = $('pantalla-juego');
+    const pantallaFinal = $('pantalla-final');
+    const slotCpu = $('slot-cpu');
+    const slotJugador = $('slot-jugador');
+    const divAtributos = $('atributos');
+    const divLog = $('log');
+    const divMano = $('mano');
+    const spanCpu = $('cartas-cpu');
+    const spanTuyo = $('cartas-tuyo');
+    const estadoTurno = $('estado-turno');
+
+    const esperar = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
+    function barajar<T>(lista: T[]): T[] {
+      const a = [...lista];
+      // Fisher-Yates: intercambio con índice aleatorio, de atrás hacia adelante
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function mostrarPantalla(p: HTMLElement) {
+      for (const s of [pantallaInicio, pantallaJuego, pantallaFinal]) {
+        s.classList.toggle('activa', s === p);
+      }
+    }
+
+    // ---------- construcción de cartas en DOM ----------
+    function crearCarta(p: Personaje, conTapa: boolean): HTMLElement {
+      const div = document.createElement('div');
+      if (conTapa) {
+        div.className = 'tapa';
+        div.textContent = '?';
+        return div;
+      }
+      div.className = 'carta';
+      const filas = ATRIBUTOS.map(
+        ({ clave, etiqueta }) =>
+          `<div class="fila" data-atr="${clave}"><span>${etiqueta}</span><span class="valor">${p[clave]}</span></div>`
+      ).join('');
+      div.innerHTML = `
+        <div class="nombre">${p.nombre}</div>
+        <div class="apodo">${p.apodo}</div>
+        <span class="aldea">${p.aldea}</span>
+        ${filas}`;
+      return div;
+    }
+
+    function destacarAtributo(contenedor: HTMLElement, atr: Atributo | null) {
+      const carta = contenedor.querySelector('.carta');
+      if (!carta || !atr) return;
+      carta.classList.add('destacada');
+      carta.querySelector(`[data-atr="${atr}"]`)?.classList.add('en-juego');
+    }
+
+    // ---------- registro ----------
+    function log(texto: string, clase = '') {
+      mensajes.push({ texto, clase });
+      mensajes = mensajes.slice(-4); // solo las últimas 4 líneas
+      divLog.innerHTML = mensajes.map((m) => `<div class="${m.clase}">&gt; ${m.texto}</div>`).join('');
+    }
+
+    // ---------- render completo ----------
+    function render() {
+      spanCpu.textContent = String(cpu.length);
+      spanTuyo.textContent = String(mio.length);
+      estadoTurno.textContent = fin ? 'FIN' : turno === 'jugador' ? '⚔ TU TURNO' : '⌛ TURNO CPU';
+
+      // carta en juego del jugador (la puntera); si no queda mano, slot vacío
+      slotJugador.replaceChildren(mio.length > 0 ? crearCarta(mio[0], false) : document.createElement('div'));
+      destacarAtributo(slotJugador, atributoEnJuego);
+
+      // carta de la CPU: boca abajo hasta el choque
+      if (cpu.length === 0) {
+        slotCpu.replaceChildren();
+      } else {
+        const cpuRevelada = bloqueado || fin;
+        slotCpu.replaceChildren(crearCarta(cpu[0], !cpuRevelada));
+        if (cpuRevelada) destacarAtributo(slotCpu, atributoEnJuego);
+      }
+
+      // botones de atributo (solo útiles en tu turno)
+      divAtributos.replaceChildren(
+        ...ATRIBUTOS.map(({ clave, etiqueta }) => {
+          const b = document.createElement('button');
+          b.className = 'btn-atr';
+          b.textContent = etiqueta;
+          b.disabled = bloqueado || fin || turno !== 'jugador';
+          b.addEventListener('click', () => atacar(clave));
+          return b;
+        })
+      );
+
+      // mano: todas tus cartas, marcando la puntera
+      divMano.replaceChildren(
+        ...mio.map((p, i) => {
+          const mini = document.createElement('div');
+          mini.className = 'mini' + (i === 0 ? ' puntera' : '');
+          mini.innerHTML = `<div class="m-nombre">${p.nombre}</div>
+            P${p.poder} V${p.velocidad} C${p.chakra} D${p.defensa}`;
+          return mini;
+        })
+      );
+    }
+
+    // ---------- lógica del choque ----------
+    function valorMaximo(p: Personaje): { atr: Atributo; etiqueta: string } {
+      let mejor = ATRIBUTOS[0];
+      for (const a of ATRIBUTOS) {
+        if (p[a.clave] > p[mejor.clave]) mejor = a;
+      }
+      return { atr: mejor.clave, etiqueta: mejor.etiqueta };
+    }
+
+    async function atacar(atr: Atributo) {
+      if (bloqueado || fin || turno !== 'jugador') return;
+      bloqueado = true;
+      atributoEnJuego = atr;
+      log(`ELIGES ${atr.toUpperCase()}…`, 'tuyo');
+      render(); // revela la carta de la CPU (efecto "boca arriba")
+
+      slotCpu.firstElementChild?.classList.add('sacudida');
+      slotJugador.firstElementChild?.classList.add('sacudida');
+      await esperar(900);
+      await resolverChoque();
+    }
+
+    async function ataqueCpu() {
+      if (fin) return;
+      bloqueado = true;
+      const cartaCpu = cpu[0];
+      const { atr, etiqueta } = valorMaximo(cartaCpu);
+      atributoEnJuego = atr;
+      log(`CPU JUEGA A ${cartaCpu.nombre}… ¡${etiqueta}!`, 'cpu');
+      render(); // CPU revela
+
+      slotCpu.firstElementChild?.classList.add('sacudida');
+      slotJugador.firstElementChild?.classList.add('sacudida');
+      await esperar(900);
+      await resolverChoque();
+    }
+
+    async function resolverChoque() {
+      const mia = mio[0];
+      const rival = cpu[0];
+      const atr = atributoEnJuego as Atributo;
+      const vm = mia[atr];
+      const vr = rival[atr];
+
+      // como los valores por atributo son únicos, aquí SIEMPRE hay ganador
+      const jugadorGana = vm > vr;
+      const linea = `${mia.nombre} ${vm} vs ${vr} ${rival.nombre} (${atr.toUpperCase()})`;
+      mio.shift();
+      cpu.shift();
+      const botin = [mia, rival];
+
+      if (jugadorGana) {
+        mio.push(...botin);
+        log(linea, 'tuyo');
+        log('¡ROBAS 2 CARTAS! SIGUES ATACANDO', 'clave');
+        turno = 'jugador';
+      } else {
+        cpu.push(...botin);
+        log(linea, 'cpu');
+        log('CPU ROBA 2 CARTAS. TE TOCA DEFENDER', 'clave');
+        turno = 'cpu';
+      }
+
+      bloqueado = false;
+
+      if (cpu.length === 0 || mio.length === 0) {
+        terminar(cpu.length === 0);
+        return;
+      }
+
+      render();
+
+      if (turno === 'cpu') {
+        await esperar(700);
+        ataqueCpu();
+      } else {
+        // recarga el render para habilitar botones tras el turno CPU
+        render();
+      }
+    }
+
+    function terminar(ganadorJugador: boolean) {
+      fin = true;
+      render();
+      const titulo = $('resultado');
+      const arte = $('arte-final');
+      if (ganadorJugador) {
+        titulo.textContent = '¡VICTORIA!';
+        titulo.className = 'victoria';
+        arte.textContent = `RECOLECTASTE LAS 12 CARTAS.\nMODO SABIO: DESBLOQUEADO.\n\n   \\o/\n   |\n   / \\`;
+      } else {
+        titulo.textContent = 'DERROTA…';
+        titulo.className = 'derrota';
+        arte.textContent = `LA CPU SE QUEDÓ TU MAZO.\n"ODIO LO SUFICIENTE FUERTE"\n\n   >_<`;
+      }
+      mostrarPantalla(pantallaFinal);
+    }
+
+    function iniciarPartida() {
+      const mazo = barajar(PERSONAJES);
+      mio = mazo.slice(0, 6);
+      cpu = mazo.slice(6, 12);
+      turno = Math.random() < 0.5 ? 'jugador' : 'cpu';
+      atributoEnJuego = null;
+      bloqueado = false;
+      fin = false;
+      mensajes = [];
+      divLog.innerHTML = '';
+      mostrarPantalla(pantallaJuego);
+      log(turno === 'jugador' ? 'TÚ EMPIEZAS. ELIGE ATRIBUTO.' : 'CPU EMPIEZA…', 'tuyo');
+      render();
+      if (turno === 'cpu') window.setTimeout(ataqueCpu, 900);
+    }
+
+    $('btn-iniciar').addEventListener('click', iniciarPartida);
+    $('btn-reinicio').addEventListener('click', iniciarPartida);
+  </script>
+</body>
+</html>
