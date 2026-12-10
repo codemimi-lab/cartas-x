@@ -20,36 +20,61 @@ import '../styles/retro.css';
     <!-- PANTALLA DE INICIO -->
     <section id="pantalla-inicio" class="pantalla activa">
       <h1 class="logo">CARTAS<span class="x">X</span></h1>
-      <p class="subtitulo">DUELO DE LEYENDAS NARUTO</p>
-      <pre class="arte">
-  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
-  █ ▄▄▄▄▄▄▄▄▄▄▄ █   6 CARTAS CADA UNO.
-  █ ▀▀▀▀▀▀▀▀▀▀▀ █   ELIGE UN ATRIBUTO.
-  █  ░░▄▄▄▄░░▄█   EL MÁS ALTO SE LO
-  █  ░░████░░▄█   LLEVA TODO.
-  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀</pre>
+      <p class="subtitulo">DUELO DE CARTAS NARUTO · 1 VS CPU</p>
+
+      <div class="como">
+        <h2 class="titulo-seccion">CÓMO SE JUEGA</h2>
+        <ol class="pasos">
+          <li>Se reparten <strong>6 cartas</strong> para ti y 6 para la CPU.</li>
+          <li>En tu turno, eliges <strong>1 atributo</strong> de tu carta grande.</li>
+          <li>La CPU destapa su carta: gana quien tenga el <strong>número más alto</strong> en ese atributo.</li>
+          <li>El ganador se queda <strong>las 2 cartas</strong> y ataca otra vez.</li>
+          <li>Gana quien reúna <strong>las 12 cartas</strong>.</li>
+        </ol>
+        <div class="ejemplo">
+          <div class="carta destacada">
+            <div class="nombre">NARUTO</div>
+            <div class="apodo">EL RUBIO</div>
+            <span class="aldea">HOJA</span>
+            <div class="fila"><span>PODER</span><span class="valor">85</span></div>
+            <div class="fila"><span>VELOC.</span><span class="valor">74</span></div>
+            <div class="fila en-juego"><span>CHAKRA</span><span class="valor">98</span></div>
+            <div class="fila"><span>DEFENSA</span><span class="valor">70</span></div>
+          </div>
+          <p class="ejemplo-texto">ASI SE VE UNA CARTA.<br/>SI ELIGES CHAKRA (98) Y LA CPU TIENE 60,<br/>¡TE ROBAS LAS 2!</p>
+        </div>
+      </div>
+
       <button id="btn-iniciar" class="btn parpadeo">▶ PULSA START</button>
-      <p class="hint">ROBA LAS 12 CARTAS PARA GANAR.<br/>NO HAY EMPATES: LOS VALORES SON ÚNICOS.</p>
     </section>
 
     <!-- PANTALLA DE JUEGO -->
     <section id="pantalla-juego" class="pantalla">
       <header class="marcador">
-        <div>CPU:<span id="cartas-cpu">6</span></div>
+        <div>👾 CPU: <span id="cartas-cpu">6</span> CARTAS</div>
         <div id="estado-turno">TU TURNO</div>
-        <div>TÚ:<span id="cartas-tuyo">6</span></div>
+        <div>🙂 TÚ: <span id="cartas-tuyo">6</span> CARTAS</div>
       </header>
 
       <div class="zona-batalla">
-        <div id="slot-cpu" class="slot"></div>
+        <div class="banda">
+          <div class="banda-titulo">👾 CARTA DE LA CPU</div>
+          <div id="slot-cpu" class="slot"></div>
+        </div>
         <div id="vs">VS</div>
-        <div id="slot-jugador" class="slot"></div>
+        <div class="banda">
+          <div class="banda-titulo">🙂 TU CARTA EN JUEGO</div>
+          <div id="slot-jugador" class="slot"></div>
+        </div>
       </div>
+
+      <p id="consigna" class="consigna" role="status"></p>
 
       <div id="atributos" class="atributos"></div>
 
       <div id="log" class="log" aria-live="polite"></div>
 
+      <p class="titulo-seccion">TU MAZO (▼ = LA CARTA QUE ESTÁ EN JUEGO)</p>
       <div id="mano" class="mano"></div>
     </section>
 
@@ -61,7 +86,7 @@ import '../styles/retro.css';
     </section>
   </main>
 
-  <footer>CARTAS-X v0.1 · HECHO CON ASTRO · POR @codemimi</footer>
+  <footer>CARTAS-X v0.2 · HECHO CON ASTRO · POR @codemimi</footer>
 
   <script>
     import { PERSONAJES, ATRIBUTOS, type Personaje, type Atributo } from '../data/personajes';
@@ -74,6 +99,8 @@ import '../styles/retro.css';
     let bloqueado = false;           // true mientras hay animación en curso
     let fin = false;
     let mensajes: { texto: string; clase: string }[] = [];
+    let accion = '';                 // texto grande de la consigna durante bloqueos
+    let claseAccion = '';            // '' | 'good' | 'bad'
 
     // ---------- utilidades DOM ----------
     const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -88,6 +115,7 @@ import '../styles/retro.css';
     const spanCpu = $('cartas-cpu');
     const spanTuyo = $('cartas-tuyo');
     const estadoTurno = $('estado-turno');
+    const consigna = $('consigna');
 
     const esperar = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
@@ -148,6 +176,21 @@ import '../styles/retro.css';
       spanTuyo.textContent = String(mio.length);
       estadoTurno.textContent = fin ? 'FIN' : turno === 'jugador' ? '⚔ TU TURNO' : '⌛ TURNO CPU';
 
+      // consigna: siempre dice qué hacer o qué está pasando
+      if (fin) {
+        consigna.textContent = 'PARTIDA TERMINADA';
+        consigna.className = 'consigna';
+      } else if (bloqueado) {
+        consigna.textContent = accion;
+        consigna.className = 'consigna ' + claseAccion;
+      } else if (turno === 'jugador') {
+        consigna.textContent = '👇 TU TURNO: PULSA UN ATRIBUTO DE TU CARTA PARA ATACAR';
+        consigna.className = 'consigna listo';
+      } else {
+        consigna.textContent = '⌛ LA CPU ESTÁ ATACANDO…';
+        consigna.className = 'consigna';
+      }
+
       // carta en juego del jugador (la puntera); si no queda mano, slot vacío
       slotJugador.replaceChildren(mio.length > 0 ? crearCarta(mio[0], false) : document.createElement('div'));
       destacarAtributo(slotJugador, atributoEnJuego);
@@ -198,12 +241,14 @@ import '../styles/retro.css';
       if (bloqueado || fin || turno !== 'jugador') return;
       bloqueado = true;
       atributoEnJuego = atr;
+      accion = `⚔ ATACAS CON ${atr.toUpperCase()}… ¡LA CPU DESTAPA!`;
+      claseAccion = '';
       log(`ELIGES ${atr.toUpperCase()}…`, 'tuyo');
       render(); // revela la carta de la CPU (efecto "boca arriba")
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
-      await esperar(900);
+      await esperar(1000);
       await resolverChoque();
     }
 
@@ -213,12 +258,14 @@ import '../styles/retro.css';
       const cartaCpu = cpu[0];
       const { atr, etiqueta } = valorMaximo(cartaCpu);
       atributoEnJuego = atr;
+      accion = `👾 LA CPU ATACA: ${cartaCpu.nombre} CON ${etiqueta}`;
+      claseAccion = 'cpu';
       log(`CPU JUEGA A ${cartaCpu.nombre}… ¡${etiqueta}!`, 'cpu');
       render(); // CPU revela
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
-      await esperar(900);
+      await esperar(1000);
       await resolverChoque();
     }
 
@@ -240,29 +287,32 @@ import '../styles/retro.css';
         mio.push(...botin);
         log(linea, 'tuyo');
         log('¡ROBAS 2 CARTAS! SIGUES ATACANDO', 'clave');
+        accion = '✔ ¡GANASTE EL CHOQUE! TE LLEVAS 2 CARTAS Y VUELVES A ATACAR';
+        claseAccion = 'good';
         turno = 'jugador';
       } else {
         cpu.push(...botin);
         log(linea, 'cpu');
         log('CPU ROBA 2 CARTAS. TE TOCA DEFENDER', 'clave');
+        accion = '✘ LA CPU GANA EL CHOQUE. SE QUEDA 2 CARTAS';
+        claseAccion = 'bad';
         turno = 'cpu';
       }
 
-      bloqueado = false;
+      render(); // el resultado queda en pantalla, grande y legible
+      await esperar(2200);
 
       if (cpu.length === 0 || mio.length === 0) {
         terminar(cpu.length === 0);
         return;
       }
 
+      bloqueado = false;
       render();
 
       if (turno === 'cpu') {
-        await esperar(700);
+        await esperar(600);
         ataqueCpu();
-      } else {
-        // recarga el render para habilitar botones tras el turno CPU
-        render();
       }
     }
 
@@ -291,6 +341,8 @@ import '../styles/retro.css';
       atributoEnJuego = null;
       bloqueado = false;
       fin = false;
+      accion = '';
+      claseAccion = '';
       mensajes = [];
       divLog.innerHTML = '';
       mostrarPantalla(pantallaJuego);
