@@ -15,6 +15,7 @@ import '../styles/retro.css';
 </head>
 <body>
   <div class="crt"></div>
+  <button id="btn-sonido" class="btn-sonido" aria-label="Activar o silenciar sonido">🔊</button>
 
   <main id="app">
     <!-- PANTALLA DE INICIO -->
@@ -86,10 +87,11 @@ import '../styles/retro.css';
     </section>
   </main>
 
-  <footer>CARTAS-X v0.3 · HECHO CON ASTRO · POR @codemimi</footer>
+  <footer>CARTAS-X v0.4 · HECHO CON ASTRO · POR @codemimi</footer>
 
   <script>
     import { PERSONAJES, ATRIBUTOS, type Personaje, type Atributo } from '../data/personajes';
+    import { sonido } from '../utils/sonido';
 
     // ---------- estado del juego ----------
     let mio: Personaje[] = [];       // tu mazo (puedes atacar con CUALQUIERA)
@@ -267,7 +269,9 @@ import '../styles/retro.css';
             P${p.poder} V${p.velocidad} C${p.chakra} D${p.defensa}`;
           mini.addEventListener('click', () => {
             if (bloqueado || fin || turno !== 'jugador') return;
-            seleccion = seleccion === i ? null : i; // repetir clic = deseleccionar
+            const eraEsta = seleccion === i;
+            seleccion = eraEsta ? null : i; // repetir clic = deseleccionar
+            if (eraEsta) sonido.deseleccionar(); else sonido.elegir();
             render();
           });
           return mini;
@@ -286,6 +290,7 @@ import '../styles/retro.css';
       claseAccion = '';
       log(`ATACAS CON ${mia.nombre} · ${etiquetaDe(atr)}`, 'tuyo');
       render();
+      sonido.atacar();
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
@@ -304,6 +309,7 @@ import '../styles/retro.css';
       claseAccion = 'cpu';
       log(`CPU ATACA: ${carta.nombre} · ${etiquetaDe(atr)}`, 'cpu');
       render();
+      sonido.cpu();
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
@@ -315,6 +321,7 @@ import '../styles/retro.css';
       const { mia, rival, atr } = enJuego!;
       const vm = mia[atr];
       const vr = rival[atr];
+      sonido.choque();
 
       // como los valores por atributo son únicos, aquí SIEMPRE hay ganador
       const jugadorGana = vm > vr;
@@ -330,6 +337,7 @@ import '../styles/retro.css';
         accion = '✔ ¡GANASTE EL CHOQUE! TE LLEVAS 2 CARTAS Y VUELVES A ATACAR';
         claseAccion = 'good';
         turno = 'jugador';
+        sonido.ganar();
       } else {
         cpu.push(...botin);
         log(linea, 'cpu');
@@ -337,6 +345,7 @@ import '../styles/retro.css';
         accion = '✘ LA CPU GANA EL CHOQUE. SE QUEDA 2 CARTAS';
         claseAccion = 'bad';
         turno = 'cpu';
+        sonido.perder();
       }
 
       render(); // el resultado queda en pantalla, grande y legible
@@ -376,9 +385,11 @@ import '../styles/retro.css';
         arte.textContent = `LA CPU REUNIÓ LAS 12 CARTAS.\nELEGISTE MAL TUS BATALLAS.\n\n   >_<`;
       }
       mostrarPantalla(pantallaFinal);
+      if (ganadorJugador) sonido.fanfarria(); else sonido.gameover();
     }
 
     function iniciarPartida() {
+      sonido.init(); // el clic en START es el gesto que desbloquea el audio
       const mazo = barajar(PERSONAJES);
       mio = mazo.slice(0, 6);
       cpu = mazo.slice(6, 12);
@@ -392,10 +403,26 @@ import '../styles/retro.css';
       mensajes = [];
       divLog.innerHTML = '';
       mostrarPantalla(pantallaJuego);
+      sonido.start();
       log(turno === 'jugador' ? 'TÚ EMPIEZAS. ELIGE CARTA Y ATRIBUTO.' : 'CPU EMPIEZA…', 'tuyo');
       render();
       if (turno === 'cpu') window.setTimeout(ataqueCpu, 900);
     }
+
+    // ---------- botón de silencio ----------
+    const btnSonido = $('btn-sonido');
+    const pintarSonido = () => {
+      btnSonido.textContent = sonido.estaSilenciado() ? '🔇' : '🔊';
+      btnSonido.setAttribute('aria-label', sonido.estaSilenciado() ? 'Activar sonido' : 'Silenciar sonido');
+    };
+    btnSonido.addEventListener('click', () => {
+      sonido.init();
+      const silencio = sonido.alternar();
+      if (!silencio) sonido.elegir(); // pitido de confirmación al reactivar
+      pintarSonido();
+    });
+    // leer la preferencia guardada (sin crear el contexto aún: llegará con el primer clic)
+    if (localStorage.getItem('cx-silencio') === '1') btnSonido.textContent = '🔇';
 
     $('btn-iniciar').addEventListener('click', iniciarPartida);
     $('btn-reinicio').addEventListener('click', iniciarPartida);

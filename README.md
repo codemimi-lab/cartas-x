@@ -45,7 +45,7 @@ public/favicon.svg     → icono pixelado dibujado a mano en SVG
 ## Roadmap
 
 - [ ] Modo 2 jugadores locales (pasa y pasa)
-- [ ] Sonidos chiptune (Web Audio API)
+- [x] Sonidos chiptune (Web Audio API) — bips generados por frecuencia, sin archivos
 - [ ] Más cartas: sagas Akatsuki, Jinchūriki, Kages
 - [ ] Racha de victorias y estadísticas guardadas en `localStorage`
 - [x] Despliegue en Vercel y ficha en el portfolio → https://cartas-x.vercel.app
