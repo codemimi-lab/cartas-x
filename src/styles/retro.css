@@ -413,6 +413,12 @@ footer {
   font-size: 7px;
   color: var(--verde1);
   text-align: left;
+  cursor: pointer;
+}
+
+.mini:hover {
+  border-color: var(--verde2);
+  color: var(--verde2);
 }
 
 .mini .m-nombre {
@@ -420,15 +426,33 @@ footer {
   margin-bottom: 4px;
 }
 
-.mini.puntera {
+.mini.elegida {
   border-color: var(--verde3);
+  background: var(--verde1);
+  color: var(--verde3);
 }
 
-.mini.puntera::before {
-  content: '▼';
+.mini.elegida::before {
+  content: '⚔ ELEGIDA';
   display: block;
   color: var(--verde3);
-  font-size: 8px;
+  font-size: 7px;
+  margin-bottom: 3px;
+}
+
+/* hueco de la carta grande cuando aún no has elegido */
+.vacio {
+  width: 150px;
+  min-height: 180px;
+  border: 3px dashed var(--verde1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: pre;
+  line-height: 2;
+  color: var(--verde1);
+  font-size: 9px;
 }
 
 /* ---------- final ---------- */
@@ -442,5 +466,6 @@ footer {
 
 @media (max-width: 480px) {
   .zona-batalla { flex-wrap: wrap; min-height: 0; }
-  .carta, .tapa, .slot { width: 46vw; max-width: 160px; }
+  .carta, .tapa, .vacio, .slot { width: 46vw; max-width: 160px; }
+  #vs { margin-top: 0; }
 }

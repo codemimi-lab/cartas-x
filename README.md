@@ -9,8 +9,8 @@ hecho solo con tecnologías web: **Astro** + HTML + CSS + TypeScript vanilla.
 ## Cómo se juega
 
 1. Reparte 6 cartas a cada uno de las 12 del mazo (tú vs la CPU).
-2. En tu turno eliges **un atributo** de tu carta puntera: PODER, VELOCIDAD, CHAKRA o DEFENSA.
-3. La CPU revela su carta puntera: el valor más alto se lleva **ambas cartas** al fondo de su mazo.
+2. En tu turno **eliges cualquier carta** de tu mazo y **un atributo**: PODER, VELOCIDAD, CHAKRA o DEFENSA.
+3. Quien se defiende saca **automáticamente su mejor carta** en ese atributo; el valor más alto se queda **ambas cartas**.
 4. El ganador del choque ataca la ronda siguiente. **Ganas si reúnes las 12 cartas.**
 5. No existen los empates: cada atributo tiene 12 valores únicos en todo el mazo.
 

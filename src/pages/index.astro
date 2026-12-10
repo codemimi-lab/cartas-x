@@ -26,9 +26,9 @@ import '../styles/retro.css';
         <h2 class="titulo-seccion">CÓMO SE JUEGA</h2>
         <ol class="pasos">
           <li>Se reparten <strong>6 cartas</strong> para ti y 6 para la CPU.</li>
-          <li>En tu turno, eliges <strong>1 atributo</strong> de tu carta grande.</li>
-          <li>La CPU destapa su carta: gana quien tenga el <strong>número más alto</strong> en ese atributo.</li>
-          <li>El ganador se queda <strong>las 2 cartas</strong> y ataca otra vez.</li>
+          <li>En tu turno <strong>eliges cualquier carta</strong> de tu mazo y luego <strong>un atributo</strong> para atacar.</li>
+          <li>Quien se defiende saca <strong>automáticamente su mejor carta</strong> en ese atributo.</li>
+          <li>El número más alto gana: se queda <strong>las 2 cartas</strong> y ataca otra vez.</li>
           <li>Gana quien reúna <strong>las 12 cartas</strong>.</li>
         </ol>
         <div class="ejemplo">
@@ -41,7 +41,7 @@ import '../styles/retro.css';
             <div class="fila en-juego"><span>CHAKRA</span><span class="valor">98</span></div>
             <div class="fila"><span>DEFENSA</span><span class="valor">70</span></div>
           </div>
-          <p class="ejemplo-texto">ASI SE VE UNA CARTA.<br/>SI ELIGES CHAKRA (98) Y LA CPU TIENE 60,<br/>¡TE ROBAS LAS 2!</p>
+          <p class="ejemplo-texto">ASI SE VE UNA CARTA.<br/>SI ATACAS CON CHAKRA (98) Y LA CPU no puede superarlo,<br/>¡TE ROBAS LAS 2!</p>
         </div>
       </div>
 
@@ -74,7 +74,7 @@ import '../styles/retro.css';
 
       <div id="log" class="log" aria-live="polite"></div>
 
-      <p class="titulo-seccion">TU MAZO (▼ = LA CARTA QUE ESTÁ EN JUEGO)</p>
+      <p class="titulo-seccion">TU MAZO — PULSA UNA CARTA PARA ATACAR CON ELLA</p>
       <div id="mano" class="mano"></div>
     </section>
 
@@ -86,21 +86,22 @@ import '../styles/retro.css';
     </section>
   </main>
 
-  <footer>CARTAS-X v0.2 · HECHO CON ASTRO · POR @codemimi</footer>
+  <footer>CARTAS-X v0.3 · HECHO CON ASTRO · POR @codemimi</footer>
 
   <script>
     import { PERSONAJES, ATRIBUTOS, type Personaje, type Atributo } from '../data/personajes';
 
     // ---------- estado del juego ----------
-    let mio: Personaje[] = [];       // cola del jugador (índice 0 = carta en juego)
-    let cpu: Personaje[] = [];       // cola de la CPU
+    let mio: Personaje[] = [];       // tu mazo (puedes atacar con CUALQUIERA)
+    let cpu: Personaje[] = [];       // mazo de la CPU
     let turno: 'jugador' | 'cpu' = 'jugador';
-    let atributoEnJuego: Atributo | null = null;
+    let seleccion: number | null = null;   // índice de la carta elegida en tu mazo
+    let enJuego: { mia: Personaje; rival: Personaje; atr: Atributo } | null = null;
     let bloqueado = false;           // true mientras hay animación en curso
     let fin = false;
     let mensajes: { texto: string; clase: string }[] = [];
     let accion = '';                 // texto grande de la consigna durante bloqueos
-    let claseAccion = '';            // '' | 'good' | 'bad'
+    let claseAccion = '';            // '' | 'good' | 'bad' | 'cpu'
 
     // ---------- utilidades DOM ----------
     const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -118,6 +119,7 @@ import '../styles/retro.css';
     const consigna = $('consigna');
 
     const esperar = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+    const etiquetaDe = (atr: Atributo) => ATRIBUTOS.find((a) => a.clave === atr)!.etiqueta;
 
     function barajar<T>(lista: T[]): T[] {
       const a = [...lista];
@@ -133,6 +135,31 @@ import '../styles/retro.css';
       for (const s of [pantallaInicio, pantallaJuego, pantallaFinal]) {
         s.classList.toggle('activa', s === p);
       }
+    }
+
+    // ---------- estrategia ----------
+    // La mejor carta de una mano para un atributo dado (los valores son únicos).
+    function mejorEn(mano: Personaje[], atr: Atributo): Personaje {
+      let mejor = mano[0];
+      for (const p of mano) {
+        if (p[atr] > mejor[atr]) mejor = p;
+      }
+      return mejor;
+    }
+
+    // La CPU, al atacar, busca el combo carta+atributo que gana a más cartas tuyas.
+    function mejorJugadaCpu(): { carta: Personaje; atr: Atributo } {
+      let mejor: { carta: Personaje; atr: Atributo; victorias: number; valor: number } | null = null;
+      for (const c of cpu) {
+        for (const { clave } of ATRIBUTOS) {
+          const v = c[clave];
+          const victorias = mio.filter((p) => p[clave] < v).length;
+          if (!mejor || victorias > mejor.victorias || (victorias === mejor.victorias && v > mejor.valor)) {
+            mejor = { carta: c, atr: clave, victorias, valor: v };
+          }
+        }
+      }
+      return { carta: mejor!.carta, atr: mejor!.atr };
     }
 
     // ---------- construcción de cartas en DOM ----------
@@ -183,104 +210,117 @@ import '../styles/retro.css';
       } else if (bloqueado) {
         consigna.textContent = accion;
         consigna.className = 'consigna ' + claseAccion;
-      } else if (turno === 'jugador') {
-        consigna.textContent = '👇 TU TURNO: PULSA UN ATRIBUTO DE TU CARTA PARA ATACAR';
-        consigna.className = 'consigna listo';
-      } else {
+      } else if (turno === 'cpu') {
         consigna.textContent = '⌛ LA CPU ESTÁ ATACANDO…';
         consigna.className = 'consigna';
-      }
-
-      // carta en juego del jugador (la puntera); si no queda mano, slot vacío
-      slotJugador.replaceChildren(mio.length > 0 ? crearCarta(mio[0], false) : document.createElement('div'));
-      destacarAtributo(slotJugador, atributoEnJuego);
-
-      // carta de la CPU: boca abajo hasta el choque
-      if (cpu.length === 0) {
-        slotCpu.replaceChildren();
+      } else if (seleccion === null) {
+        consigna.textContent = '👇 TU TURNO: PULSA UNA CARTA DE TU MAZO PARA ELEGIR CON CUÁL ATACAR';
+        consigna.className = 'consigna listo';
       } else {
-        const cpuRevelada = bloqueado || fin;
-        slotCpu.replaceChildren(crearCarta(cpu[0], !cpuRevelada));
-        if (cpuRevelada) destacarAtributo(slotCpu, atributoEnJuego);
+        consigna.textContent = `⚔ ${mio[seleccion].nombre} EN MANO: AHORA PULSA EL ATRIBUTO CON QUE ATACAS`;
+        consigna.className = 'consigna listo';
       }
 
-      // botones de atributo (solo útiles en tu turno)
+      // carta grande del jugador: la del choque si hay uno, si no la elegida, si no vacío
+      if (enJuego) {
+        slotJugador.replaceChildren(crearCarta(enJuego.mia, false));
+        destacarAtributo(slotJugador, enJuego.atr);
+      } else if (seleccion !== null && mio[seleccion]) {
+        slotJugador.replaceChildren(crearCarta(mio[seleccion], false));
+      } else if (mio.length > 0) {
+        const vacio = document.createElement('div');
+        vacio.className = 'vacio';
+        vacio.textContent = '⬜ ELIGE\nUNA CARTA';
+        slotJugador.replaceChildren(vacio);
+      } else {
+        slotJugador.replaceChildren();
+      }
+
+      // carta de la CPU: boca abajo hasta que hay choque
+      if (enJuego) {
+        slotCpu.replaceChildren(crearCarta(enJuego.rival, false));
+        destacarAtributo(slotCpu, enJuego.atr);
+      } else if (cpu.length > 0) {
+        slotCpu.replaceChildren(crearCarta(cpu[0], true));
+      } else {
+        slotCpu.replaceChildren();
+      }
+
+      // botones de atributo: solo con carta elegida y en tu turno
       divAtributos.replaceChildren(
         ...ATRIBUTOS.map(({ clave, etiqueta }) => {
           const b = document.createElement('button');
           b.className = 'btn-atr';
           b.textContent = etiqueta;
-          b.disabled = bloqueado || fin || turno !== 'jugador';
+          b.disabled = bloqueado || fin || turno !== 'jugador' || seleccion === null;
           b.addEventListener('click', () => atacar(clave));
           return b;
         })
       );
 
-      // mano: todas tus cartas, marcando la puntera
+      // mazo: cartas clicables para elegir con cuál atacar
       divMano.replaceChildren(
         ...mio.map((p, i) => {
           const mini = document.createElement('div');
-          mini.className = 'mini' + (i === 0 ? ' puntera' : '');
+          mini.className = 'mini' + (i === seleccion ? ' elegida' : '');
           mini.innerHTML = `<div class="m-nombre">${p.nombre}</div>
             P${p.poder} V${p.velocidad} C${p.chakra} D${p.defensa}`;
+          mini.addEventListener('click', () => {
+            if (bloqueado || fin || turno !== 'jugador') return;
+            seleccion = seleccion === i ? null : i; // repetir clic = deseleccionar
+            render();
+          });
           return mini;
         })
       );
     }
 
     // ---------- lógica del choque ----------
-    function valorMaximo(p: Personaje): { atr: Atributo; etiqueta: string } {
-      let mejor = ATRIBUTOS[0];
-      for (const a of ATRIBUTOS) {
-        if (p[a.clave] > p[mejor.clave]) mejor = a;
-      }
-      return { atr: mejor.clave, etiqueta: mejor.etiqueta };
-    }
-
     async function atacar(atr: Atributo) {
-      if (bloqueado || fin || turno !== 'jugador') return;
+      if (bloqueado || fin || turno !== 'jugador' || seleccion === null) return;
+      const mia = mio[seleccion];
+      const rival = mejorEn(cpu, atr); // la CPU defiende con su mejor carta en ese atributo
+      enJuego = { mia, rival, atr };
       bloqueado = true;
-      atributoEnJuego = atr;
-      accion = `⚔ ATACAS CON ${atr.toUpperCase()}… ¡LA CPU DESTAPA!`;
+      accion = `⚔ ${mia.nombre} ATACA CON ${etiquetaDe(atr)} (${mia[atr]}) — LA CPU SACA SU MEJOR ${etiquetaDe(atr)}: ${rival.nombre}`;
       claseAccion = '';
-      log(`ELIGES ${atr.toUpperCase()}…`, 'tuyo');
-      render(); // revela la carta de la CPU (efecto "boca arriba")
+      log(`ATACAS CON ${mia.nombre} · ${etiquetaDe(atr)}`, 'tuyo');
+      render();
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
-      await esperar(1000);
+      await esperar(1200);
       await resolverChoque();
     }
 
     async function ataqueCpu() {
-      if (fin) return;
+      if (fin || cpu.length === 0 || mio.length === 0) return;
       bloqueado = true;
-      const cartaCpu = cpu[0];
-      const { atr, etiqueta } = valorMaximo(cartaCpu);
-      atributoEnJuego = atr;
-      accion = `👾 LA CPU ATACA: ${cartaCpu.nombre} CON ${etiqueta}`;
+      seleccion = null;
+      const { carta, atr } = mejorJugadaCpu();
+      const defensa = mejorEn(mio, atr); // tú defiendes con tu mejor carta en ese atributo
+      enJuego = { mia: defensa, rival: carta, atr };
+      accion = `👾 LA CPU ATACA CON ${carta.nombre} · ${etiquetaDe(atr)} (${carta[atr]}) — TU MEJOR ${etiquetaDe(atr)} ES ${defensa.nombre}`;
       claseAccion = 'cpu';
-      log(`CPU JUEGA A ${cartaCpu.nombre}… ¡${etiqueta}!`, 'cpu');
-      render(); // CPU revela
+      log(`CPU ATACA: ${carta.nombre} · ${etiquetaDe(atr)}`, 'cpu');
+      render();
 
       slotCpu.firstElementChild?.classList.add('sacudida');
       slotJugador.firstElementChild?.classList.add('sacudida');
-      await esperar(1000);
+      await esperar(1200);
       await resolverChoque();
     }
 
     async function resolverChoque() {
-      const mia = mio[0];
-      const rival = cpu[0];
-      const atr = atributoEnJuego as Atributo;
+      const { mia, rival, atr } = enJuego!;
       const vm = mia[atr];
       const vr = rival[atr];
 
       // como los valores por atributo son únicos, aquí SIEMPRE hay ganador
       const jugadorGana = vm > vr;
-      const linea = `${mia.nombre} ${vm} vs ${vr} ${rival.nombre} (${atr.toUpperCase()})`;
-      mio.shift();
-      cpu.shift();
+      const linea = `${mia.nombre} ${vm} vs ${vr} ${rival.nombre} (${etiquetaDe(atr)})`;
+      mio.splice(mio.indexOf(mia), 1);
+      cpu.splice(cpu.indexOf(rival), 1);
       const botin = [mia, rival];
 
       if (jugadorGana) {
@@ -293,21 +333,23 @@ import '../styles/retro.css';
       } else {
         cpu.push(...botin);
         log(linea, 'cpu');
-        log('CPU ROBA 2 CARTAS. TE TOCA DEFENDER', 'clave');
+        log('CPU ROBA 2 CARTAS', 'clave');
         accion = '✘ LA CPU GANA EL CHOQUE. SE QUEDA 2 CARTAS';
         claseAccion = 'bad';
         turno = 'cpu';
       }
 
       render(); // el resultado queda en pantalla, grande y legible
-      await esperar(2200);
+      await esperar(2400);
 
+      seleccion = null;
       if (cpu.length === 0 || mio.length === 0) {
         terminar(cpu.length === 0);
         return;
       }
 
       bloqueado = false;
+      enJuego = null;
       render();
 
       if (turno === 'cpu') {
@@ -318,17 +360,20 @@ import '../styles/retro.css';
 
     function terminar(ganadorJugador: boolean) {
       fin = true;
+      bloqueado = false;
+      enJuego = null;
+      seleccion = null;
       render();
       const titulo = $('resultado');
       const arte = $('arte-final');
       if (ganadorJugador) {
         titulo.textContent = '¡VICTORIA!';
         titulo.className = 'victoria';
-        arte.textContent = `RECOLECTASTE LAS 12 CARTAS.\nMODO SABIO: DESBLOQUEADO.\n\n   \\o/\n   |\n   / \\`;
+        arte.textContent = `REUNISTE LAS 12 CARTAS.\nMODO SABIO: DESBLOQUEADO.\n\n   \\o/\n   |\n   / \\`;
       } else {
         titulo.textContent = 'DERROTA…';
         titulo.className = 'derrota';
-        arte.textContent = `LA CPU SE QUEDÓ TU MAZO.\n"ODIO LO SUFICIENTE FUERTE"\n\n   >_<`;
+        arte.textContent = `LA CPU REUNIÓ LAS 12 CARTAS.\nELEGISTE MAL TUS BATALLAS.\n\n   >_<`;
       }
       mostrarPantalla(pantallaFinal);
     }
@@ -338,7 +383,8 @@ import '../styles/retro.css';
       mio = mazo.slice(0, 6);
       cpu = mazo.slice(6, 12);
       turno = Math.random() < 0.5 ? 'jugador' : 'cpu';
-      atributoEnJuego = null;
+      seleccion = null;
+      enJuego = null;
       bloqueado = false;
       fin = false;
       accion = '';
@@ -346,7 +392,7 @@ import '../styles/retro.css';
       mensajes = [];
       divLog.innerHTML = '';
       mostrarPantalla(pantallaJuego);
-      log(turno === 'jugador' ? 'TÚ EMPIEZAS. ELIGE ATRIBUTO.' : 'CPU EMPIEZA…', 'tuyo');
+      log(turno === 'jugador' ? 'TÚ EMPIEZAS. ELIGE CARTA Y ATRIBUTO.' : 'CPU EMPIEZA…', 'tuyo');
       render();
       if (turno === 'cpu') window.setTimeout(ataqueCpu, 900);
     }
