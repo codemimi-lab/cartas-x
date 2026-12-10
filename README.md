@@ -48,6 +48,6 @@ public/favicon.svg     → icono pixelado dibujado a mano en SVG
 - [ ] Sonidos chiptune (Web Audio API)
 - [ ] Más cartas: sagas Akatsuki, Jinchūriki, Kages
 - [ ] Racha de victorias y estadísticas guardadas en `localStorage`
-- [ ] Despliegue en Vercel y ficha en el portfolio
+- [x] Despliegue en Vercel y ficha en el portfolio → https://cartas-x.vercel.app
 
 Hecho por [@codemimi](https://github.com/codemimi-lab) con [Astro](https://astro.build).
